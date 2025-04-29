@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from app.routers import auth, chat, database_metadata, chart, dataset, dashboard, comment
+from app.routers import auth, database_metadata, chart, dataset, dashboard, comment
 from app.dependencies import init_clients
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -18,7 +18,7 @@ async def startup_event():
 
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
-app.include_router(chat.router, prefix="/api/chat", tags=["Chat"])
+# app.include_router(chat.router, prefix="/api/chat", tags=["Chat"])
 app.include_router(dataset.router, prefix="/api/datasets", tags=["datasets"])
 app.include_router(chart.router, prefix="/api/charts", tags=["charts"])
 app.include_router(database_metadata.router, prefix="/api/database", tags=["charts"])
