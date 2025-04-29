@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 app = FastAPI(title="AI Chat API", description="API for AI-powered chat and analytics")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],  # React/Next.js dev URL
+    allow_origins=["http://localhost:3000","http://http:appotapay-bi-website"],  # React/Next.js dev URL
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
