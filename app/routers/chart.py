@@ -34,7 +34,7 @@ async def update_chart(chart_id: int, chart: ChartUpdate, current_user: str = De
     success = ChartModel.update_chart(chart_id, chart.dict(exclude_unset=True), current_user)
     if not success:
         raise HTTPException(status_code=404, detail="Chart not found")
-    chart_data = ChartModel.get_chart(chart_id)
+    chart_data = ChartModel.get_chart(chart_id, current_user)
     return {
         "id": chart_id,
         "name": chart_data["name"],
@@ -43,7 +43,7 @@ async def update_chart(chart_id: int, chart: ChartUpdate, current_user: str = De
         "message": "Chart updated successfully"
     }
 
-@router.delete("/delete/{chart_id}", response_model=ChartResponse)
+@router.delete("/{chart_id}", response_model=ChartResponse)
 async def delete_chart(chart_id: int, current_user: str = Depends(get_current_user)):
     """
     Delete a chart by ID.

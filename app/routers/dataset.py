@@ -32,7 +32,7 @@ async def get_datasets(current_user: str = Depends(get_current_user)):
     datasets = DatasetModel.get_all_datasets()
     return {"datasets": datasets}
 
-@router.delete("/delete/{dataset_id}", response_model=DatasetDeleteResponse)
+@router.delete("/{dataset_id}", response_model=DatasetDeleteResponse)
 async def delete_dataset(dataset_id: int, current_user: str = Depends(get_current_user)):
     """
     Delete a dataset from the datasets table by ID.
