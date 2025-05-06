@@ -309,11 +309,17 @@ class DashboardModel:
 
             # Fetch shared users
             cursor.execute("""
-                SELECT shared_with
-                FROM shared
-                WHERE resource_type = %s AND resource_id = %s
+                SELECT shared_with, avatar_url
+                FROM shared as s
+                JOIN users as u 
+                           ON s.shared_with = u.username
+                WHERE s.resource_type = %s AND s.resource_id = %s
             """, (resource_type, resource_id))
-            shared_users = [row[0] for row in cursor.fetchall()]
+            rows = cursor.fetchall()
+            shared_users = [
+                {"username": row[0], "avatar_url": row[1].strip() if row[1] else None}
+                for row in rows
+            ]
             return shared_users
         except MySQLError as e:
             logger.error(f"Failed to fetch shared users for {resource_type} {resource_id}: {str(e)}")

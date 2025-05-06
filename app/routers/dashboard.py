@@ -116,10 +116,9 @@ async def get_shared_dashboard_users(dashboard_id: int, current_user: str = Depe
     """
     shared_users = DashboardModel.get_shared_users("dashboard", dashboard_id, current_user)
     return {
-        "resource_type": "dashboard",
-        "resource_id": dashboard_id,
         "shared_users": shared_users
     }
+
 
 @router.delete("/{dashboard_id}/share/{shared_with}", response_model=ShareResponse)
 async def delete_shared_user(dashboard_id: int, shared_with: str, current_user: str = Depends(get_current_user)):

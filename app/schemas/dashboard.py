@@ -129,8 +129,10 @@ class ShareResponse(BaseModel):
     shared_by: str
     message: str
 
+class UserShareItem(BaseModel):
+    username: str
+    avatar_url: Optional[str]
+
 class SharedUsersResponse(BaseModel):
-    resource_type: str
-    resource_id: int
-    shared_users: List[str]
+    shared_users: List[UserShareItem]
 
