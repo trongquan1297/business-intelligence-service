@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from app.routers import auth, database_metadata, chart, dataset, dashboard, comment
+from app.routers import auth, database_metadata, chart, dataset, dashboard, comment, user
 from app.dependencies import init_clients
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -24,6 +24,7 @@ app.include_router(chart.router, prefix="/api/charts", tags=["charts"])
 app.include_router(database_metadata.router, prefix="/api/database", tags=["charts"])
 app.include_router(dashboard.router, prefix="/api/dashboards", tags=["dashboards"])
 app.include_router(comment.router, prefix="/api/comments", tags=["comments"])
+app.include_router(user.router, prefix="/api/users", tags=["users"])
 
 # app.include_router(history.router, prefix="/history", tags=["History"])
 # app.include_router(admin.router, prefix="/admin", tags=["Admin"])
