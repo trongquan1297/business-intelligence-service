@@ -120,3 +120,19 @@ async def get_shared_dashboard_users(dashboard_id: int, current_user: str = Depe
         "resource_id": dashboard_id,
         "shared_users": shared_users
     }
+
+@router.delete("/{dashboard_id}/share/{shared_with}", response_model=ShareResponse)
+async def delete_shared_user(dashboard_id: int, shared_with: str, current_user: str = Depends(get_current_user)):
+    """
+    Delete a shared user.
+    """
+    dashboard = DashboardModel.delete_shared_user("dashboard", dashboard_id, shared_with, current_user)
+    if not dashboard:
+        raise HTTPException(status_code=404, detail="Shared not found or unauthorized")
+    return {
+            "resource_type": "dashboard",
+            "resource_id": dashboard_id,
+            "shared_with": shared_with,
+            "shared_by": current_user,
+            "message": "Delete shared user successfully"
+        }

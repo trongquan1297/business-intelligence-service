@@ -322,4 +322,39 @@ class DashboardModel:
             if conn:
                 cursor.close()
                 conn.close()
+
+    @staticmethod
+    def delete_shared_user(resource_type: str, resource_id: int, shared_with: str, current_user: str) -> bool:
+        conn = None
+        try:
+            conn = get_mysql_connection()
+            cursor = conn.cursor()
+
+            # Check if user is owner
+            table = 'dashboards' if resource_type == 'dashboard' else 'charts'
+            cursor.execute(f"SELECT owner FROM {table} WHERE id = %s", (resource_id,))
+            resource = cursor.fetchone()
+            if not resource:
+                raise HTTPException(status_code=404, detail=f"{resource_type.capitalize()} not found")
+            if resource[0] != current_user:
+                raise HTTPException(status_code=403, detail="Only the owner can delete shared users")
+            
+            sql_query = """
+                DELETE FROM shared
+                WHERE resource_type = %s AND resource_id = %s AND shared_with = %s
+            """
+
+            cursor.execute(sql_query, (resource_type, resource_id, shared_with))
+            conn.commit()
+            if cursor.rowcount == 0:
+                return False
+            logger.info(f"Deleted shared {shared_with}")
+            return True
+        except MySQLError as e:
+            logger.error(f"Failed to delete shared users for {resource_type} {resource_id} {shared_with}: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to delete shared users: {str(e)}")
+        finally:
+            if conn:
+                cursor.close()
+                conn.close()
     
