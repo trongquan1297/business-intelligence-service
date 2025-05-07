@@ -56,7 +56,7 @@ class ChartQuery(BaseModel):
 
     @validator('chart_type')
     def validate_chart_type(cls, v):
-        valid_types = ['line', 'bar', 'pie', 'scatter']
+        valid_types = ['line', 'bar', 'pie', 'scatter', 'area', 'table', 'radar', 'polarArea', 'doughnut', 'numeric']
         if v.lower() not in valid_types:
             raise ValueError(f"Chart type must be one of {valid_types}")
         return v.lower()
@@ -100,7 +100,7 @@ class ChartConfig(BaseModel):
 
     @validator('colorScheme')
     def validate_color_scheme(cls, v):
-        valid_schemes = ['tableau10', 'category10', 'pastel1', 'set3']
+        valid_schemes = ['tableau10', 'category10', 'pastel1', 'accent', 'set1', 'dark2']
         if v.lower() not in valid_schemes:
             raise ValueError(f"Color scheme must be one of {valid_schemes}")
         return v.lower()

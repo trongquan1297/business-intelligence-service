@@ -62,7 +62,7 @@ class ChartQueryRequest(BaseModel):
 
     @validator('chart_type')
     def validate_chart_type(cls, v):
-        valid_types = ['line', 'bar', 'pie', 'scatter']
+        valid_types = ['line', 'bar', 'pie', 'scatter', 'area', 'table', 'radar', 'polarArea', 'doughnut', 'numeric']
         if v.lower() not in valid_types:
             raise ValueError(f"Chart type must be one of {valid_types}")
         return v.lower()
