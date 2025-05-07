@@ -1,12 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Response
+from fastapi import APIRouter, Depends, HTTPException, status, Response, Cookie
 from fastapi.security import OAuth2PasswordBearer
 from app.models import LoginRequest, SSORequest
 from app.dependencies import get_current_user, create_access_token, create_refresh_token, store_refresh_token, validate_refresh_token
 from app.services.auth_service import authenticate_user, AppotaSSO
 from app.services.user_service import check_sso_user_exists
 import requests
+from typing import Optional
 from datetime import timedelta, datetime
-from config import APP_ACCESS_TOKEN_EXPIRE_MINUTES
+from zoneinfo import ZoneInfo
+from config import APP_ACCESS_TOKEN_EXPIRE_MINUTES, APP_REFRESH_TOKEN_EXPIRE_DAYS
 import logging
 
 logger = logging.getLogger(__name__)
@@ -27,7 +29,7 @@ async def login(request: LoginRequest, response: Response):
             data={"sub": request.username}, expires_delta=access_token_expires
         )
         refresh_token = create_refresh_token()
-        refresh_token_expires = datetime.utcnow() + timedelta(days=7)
+        refresh_token_expires = datetime.now(ZoneInfo("Asia/Bangkok")) + timedelta(days=APP_REFRESH_TOKEN_EXPIRE_DAYS)
         store_refresh_token(request.username, refresh_token, refresh_token_expires)
         
         # Set cookies
@@ -46,7 +48,7 @@ async def login(request: LoginRequest, response: Response):
             httponly=True,
             secure=True,  # Set to False for local testing without HTTPS
             samesite="strict",
-            max_age=7 * 24 * 60 * 60,  # 7 days
+            max_age=APP_REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60, 
             path="/"
         )
         
@@ -87,7 +89,7 @@ async def sso_login(request: SSORequest, response: Response):
             data={"sub": username, "avatar_url": avatar}, expires_delta=access_token_expires
         )
         refresh_token = create_refresh_token()
-        refresh_token_expires = datetime.utcnow() + timedelta(days=7)
+        refresh_token_expires = datetime.now(ZoneInfo("Asia/Bangkok")) + timedelta(days=APP_REFRESH_TOKEN_EXPIRE_DAYS)
         store_refresh_token(username, refresh_token, refresh_token_expires)
         
         # Set cookies
@@ -106,7 +108,7 @@ async def sso_login(request: SSORequest, response: Response):
             httponly=True,
             secure=True,  # Set to False for local testing without HTTPS
             samesite="strict",
-            max_age=7 * 24 * 60 * 60,  # 7 days
+            max_age=APP_REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60, 
             path="/"
         )
         
@@ -118,15 +120,16 @@ async def sso_login(request: SSORequest, response: Response):
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"SSO authentication failed: {str(e)}")
     
 @router.post("/refresh", response_model=dict)
-async def refresh_access_token(request: dict, response: Response):
+async def refresh_access_token(
+    response: Response,
+    refresh_token: Optional[str] = Cookie(None)
+):
     """
-    Tạo access token mới bằng refresh token hợp lệ.
+    Tạo access token mới bằng refresh token từ cookie.
     Thiết lập access token và refresh token mới trong HttpOnly cookies.
     """
-    logger.info(f"Refresh request received: {request}")
-    refresh_token = request.get("refresh_token")
     if not refresh_token:
-        logger.warning("Refresh token missing in request")
+        logger.warning("Refresh token missing in cookie")
         raise HTTPException(status_code=400, detail="Refresh token is required")
     if not isinstance(refresh_token, str) or not refresh_token.strip():
         logger.warning(f"Invalid refresh token format: {refresh_token}")
@@ -142,7 +145,7 @@ async def refresh_access_token(request: dict, response: Response):
         expires_delta=access_token_expires
     )
     new_refresh_token = create_refresh_token()
-    refresh_token_expires = datetime.utcnow() + timedelta(days=7)
+    refresh_token_expires = datetime.now(ZoneInfo("Asia/Bangkok")) + timedelta(days=APP_REFRESH_TOKEN_EXPIRE_DAYS)
     store_refresh_token(user_id, new_refresh_token, refresh_token_expires)
     
     # Set cookies
@@ -161,7 +164,7 @@ async def refresh_access_token(request: dict, response: Response):
         httponly=True,
         secure=True,  # Set to False for local testing without HTTPS
         samesite="strict",
-        max_age=7 * 24 * 60 * 60,  # 7 days
+        max_age=APP_REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,  # 7 days
         path="/"
     )
     
