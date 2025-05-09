@@ -4,6 +4,7 @@ from app.utils.database import get_clickhouse_client, get_mysql_connection
 from app.services.user_service import get_user_role
 from jose import JWTError, jwt
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from typing import Optional
 import secrets
 import hashlib
@@ -11,21 +12,21 @@ from config import APP_SECRET_KEY, APP_ALGORITHM, APP_ACCESS_TOKEN_EXPIRE_MINUTE
 
 import logging
 
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(asctime)s - %(levelname)s - %(name)s - %(message)s",
+)
+
 logger = logging.getLogger(__name__)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
 
-# def get_current_user(token: str = Depends(oauth2_scheme)):
-#     if not token:
-#         raise HTTPException(status_code=401, detail="Invalid token")
-#     return token
-
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()
     if expires_delta:
-        expire = datetime.utcnow() + expires_delta
+        expire = datetime.now(ZoneInfo("Asia/Bangkok")) + expires_delta
     else:
-        expire = datetime.utcnow() + timedelta(minutes=APP_ACCESS_TOKEN_EXPIRE_MINUTES)
+        expire = datetime.now(ZoneInfo("Asia/Bangkok")) + timedelta(minutes=APP_ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update({"exp": expire})
     encoded_jwt = jwt.encode(to_encode, APP_SECRET_KEY, algorithm=APP_ALGORITHM)
     return encoded_jwt
@@ -66,9 +67,14 @@ def store_refresh_token(user_id: str, token: str, expires_at: datetime):
         INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
         VALUES (%s, %s, %s)
         """
-        cursor.execute(query, (user_id, token_hash, expires_at))
+        try:
+            logger.debug(f"Inserting refresh_token: user={user_id}, hash={token_hash}, expires_at={expires_at.isoformat()}")
+            cursor.execute(query, (user_id, token_hash, expires_at))
+        except Exception as sql_error:
+            logger.error(f"❌ SQL execution failed: {sql_error}")
+            raise
         conn.commit()
-        logger.info(f"Stored refresh token for user {user_id}")
+        logger.debug(f"Refresh token committed to DB for user {user_id}, hash = {token_hash}")
     except Exception as e:
         logger.error(f"Failed to store refresh token: {str(e)}")
         raise HTTPException(status_code=500, detail="Failed to store refresh token")
@@ -82,7 +88,9 @@ def validate_refresh_token(token: str) -> dict:
     try:
         conn = get_mysql_connection()
         cursor = conn.cursor(dictionary=True)
+        logger.debug(f"Validating refresh token: {token}")
         token_hash = hash_refresh_token(token)
+        logger.debug(f"Hashed refresh token: {token_hash}")
         query = """
         SELECT user_id, expires_at
         FROM refresh_tokens
@@ -92,22 +100,48 @@ def validate_refresh_token(token: str) -> dict:
         token_data = cursor.fetchone()
         if not token_data:
             raise HTTPException(status_code=401, detail="Invalid refresh token")
-        if datetime.utcnow() > token_data["expires_at"]:
+        
+        logger.debug(f"Found refresh token record: {token_data}")
+
+        expires_at = token_data["expires_at"]
+        if expires_at.tzinfo is None:
+            logger.debug("expires_at is naive datetime, attaching timezone Asia/Bangkok")
+            expires_at = expires_at.replace(tzinfo=ZoneInfo("Asia/Bangkok"))
+
+        now = datetime.now(ZoneInfo("Asia/Bangkok"))
+        logger.debug(f"Current time: {now.isoformat()}, Token expires at: {expires_at.isoformat()}")
+
+        if now > expires_at:
+            logger.warning("Refresh token expired")
             raise HTTPException(status_code=401, detail="Refresh token expired")
         
         # Invalidate the used refresh token
         cursor.execute("DELETE FROM refresh_tokens WHERE token_hash = %s", (token_hash,))
         conn.commit()
+        logger.debug("Deleted refresh token after validation")
         
-        # # Fetch user info for avatar_url
-        cursor.execute("SELECT avatar_url FROM users WHERE username = %s", (token_data["user_id"],))
-        user = cursor.fetchone()
-        avatar_url = user.get("avatar_url") if user else None
-        
-        return {"user_id": token_data["user_id"], "avatar_url": avatar_url}
+        return {"user_id": token_data["user_id"]}
     except Exception as e:
         logger.error(f"Failed to validate refresh token: {str(e)}")
         raise HTTPException(status_code=500, detail="Failed to validate refresh token")
+    finally:
+        if conn and conn.is_connected():
+            cursor.close()
+            conn.close()
+
+def delete_refresh_token(username: str):
+    conn = None
+    try:
+        conn = get_mysql_connection()
+        cursor = conn.cursor()
+        
+        # Delete refresh token from database
+        query = "DELETE FROM refresh_tokens WHERE user_id = %s"
+        cursor.execute(query, (username,))
+        conn.commit()
+    except Exception as e:
+        logger.error(f"Failed to logout user {username}: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to logout")
     finally:
         if conn and conn.is_connected():
             cursor.close()

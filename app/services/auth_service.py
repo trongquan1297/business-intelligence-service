@@ -59,17 +59,6 @@ class AppotaSSO:
     
 def authenticate_user(username: str, password: str) -> bool:
     """
-    Xác thực người dùng dựa trên username và password.
-    
-    Args:
-        username (str): Tên đăng nhập của người dùng.
-        password (str): Mật khẩu chưa mã hóa để so sánh với mật khẩu đã hash trong DB.
-    
-    Returns:
-        bool: True nếu xác thực thành công, False nếu thất bại.
-    
-    Raises:
-        Exception: Nếu có lỗi khi truy cập cơ sở dữ liệu hoặc Redis.
     """
     try:
         # Kiểm tra giới hạn số lần đăng nhập thất bại
@@ -116,3 +105,4 @@ def authenticate_user(username: str, password: str) -> bool:
         raise Exception(f"Redis error: {str(e)}")
     except Exception as e:
         raise Exception(f"Authentication error: {str(e)}")
+    

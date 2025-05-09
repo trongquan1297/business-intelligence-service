@@ -7,3 +7,9 @@ class UserSearchItem(BaseModel):
 
 class UserSearchResponse(BaseModel):
     users: List[UserSearchItem]
+
+class UserMeResponse(BaseModel):
+    username: str
+    email: Optional[str]
+    avatar_url: Optional[str]
+    role: Optional[str]

@@ -120,8 +120,9 @@ class CommentModel:
             cursor = conn.cursor(dictionary=True)
 
             query = """
-            SELECT id, resource_type, resource_id, username, content, created_at
-            FROM comments
+            SELECT c.id, c.username, c.content, c.created_at, u.avatar_url
+            FROM comments as c
+            LEFT JOIN users as u ON c.username = u.username
             WHERE resource_type = %s AND resource_id = %s
             ORDER BY created_at DESC
             """

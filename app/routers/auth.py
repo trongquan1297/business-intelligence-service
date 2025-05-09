@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Response, Cookie
 from fastapi.security import OAuth2PasswordBearer
 from app.models import LoginRequest, SSORequest
-from app.dependencies import get_current_user, create_access_token, create_refresh_token, store_refresh_token, validate_refresh_token
+from app.dependencies import get_current_user, create_access_token, create_refresh_token, store_refresh_token, validate_refresh_token, delete_refresh_token
 from app.services.auth_service import authenticate_user, AppotaSSO
 from app.services.user_service import check_sso_user_exists
 import requests
@@ -137,15 +137,15 @@ async def refresh_access_token(
     
     token_data = validate_refresh_token(refresh_token)
     user_id = token_data["user_id"]
-    avatar_url = token_data["avatar_url"]
     
     access_token_expires = timedelta(minutes=APP_ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
-        data={"sub": user_id, "avatar_url": avatar_url} if avatar_url else {"sub": user_id},
+        data={"sub": user_id},
         expires_delta=access_token_expires
     )
     new_refresh_token = create_refresh_token()
     refresh_token_expires = datetime.now(ZoneInfo("Asia/Bangkok")) + timedelta(days=APP_REFRESH_TOKEN_EXPIRE_DAYS)
+    
     store_refresh_token(user_id, new_refresh_token, refresh_token_expires)
     
     # Set cookies
@@ -192,3 +192,31 @@ async def get_sso_redirect():
         return {"redirect_uri": redirect_uri}
     except requests.exceptions.RequestException as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Failed to fetch redirect URL: {str(e)}")
+    
+@router.post("/logout", response_model=dict)
+async def logout(
+    response: Response,
+    current_user: str = Depends(get_current_user)
+):
+    """
+    Đăng xuất người dùng, xóa cookies và vô hiệu hóa refresh token.
+    """
+    logger.debug(f"Logging out user: {current_user}")
+    delete_refresh_token(current_user) 
+    # Clear cookies
+    response.delete_cookie(
+        key="access_token",
+        path="/",
+        httponly=True,
+        secure=True,  # Set to False for local testing without HTTPS
+        samesite="strict"
+    )
+    response.delete_cookie(
+        key="refresh_token",
+        path="/",
+        httponly=True,
+        secure=True,  # Set to False for local testing without HTTPS
+        samesite="strict"
+    )
+    logger.info(f"User logged out: {current_user}")
+    return {"message": "Logout successful"}
