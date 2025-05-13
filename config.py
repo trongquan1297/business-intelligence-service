@@ -62,5 +62,8 @@ LOCKOUT_TIME = int(os.getenv('LOCKOUT_TIME', 300)) # Thời gian khoá nếu đ�
 
 BI_FRONTEND_URL = os.environ.get("BI_FRONTEND_URL", "http://localhost:3000")
 
+SALE_CRM_API = os.environ.get("SALE_CRM_API")
+CRM_SECRET_KEY = os.environ.get("CRM_SECRET_KEY")
+
 
     

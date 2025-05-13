@@ -1,11 +1,17 @@
 from fastapi import HTTPException
 from app.utils.database import get_mysql_connection
+from app.model.role import RoleModel
 from mysql.connector import Error as MySQLError
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from typing import Dict, List
 import re
+from jose import jwt
+import time
+import requests
 import logging
+from config import SALE_CRM_API, CRM_SECRET_KEY
+import urllib.parse
 
 logger = logging.getLogger(__name__)
 
@@ -39,13 +45,117 @@ class ChartQueryModel:
                 conn.close()
 
     @staticmethod
-    def build_and_execute_query(query_data: Dict, redshift_config: Dict) -> Dict:
+    async def check_dataset_permission(username: str, dataset_id: int) -> bool:
+        """
+        Kiểm tra xem user có quyền đọc trên dataset (trực tiếp hoặc qua group).
+        """
+        conn = None
+        try:
+            conn = get_mysql_connection()
+            cursor = conn.cursor(dictionary=True)
+            
+            # Check direct user permission or group permission
+            query = """
+            SELECT 1
+            FROM dataset_permissions dp
+            WHERE dp.dataset_id = %s
+            AND dp.permission_type = 'read'
+            AND (
+                (dp.entity_type = 'user' AND dp.entity_id = %s)
+                OR
+                (dp.entity_type = 'group' AND dp.entity_id IN (
+                    SELECT gm.group_id
+                    FROM group_members gm
+                    WHERE gm.username = %s
+                ))
+            )
+            LIMIT 1
+            """
+            cursor.execute(query, (dataset_id, username, username))
+            has_permission = cursor.fetchone() is not None
+            
+            logger.info(f"Checked permission for user {username} on dataset {dataset_id}: {'granted' if has_permission else 'denied'}")
+            return has_permission
+        except Exception as e:
+            logger.error(f"Failed to check dataset permission: {str(e)}")
+            raise
+        finally:
+            if conn and conn.is_connected():
+                cursor.close()
+                conn.close()
+    @staticmethod
+    def check_scope_permission(email: str) -> List[str]:
+        """
+        Call external API to get authorized partner codes for the user.
+        Returns a list of partner codes (e.g., ['rewards', 'CTEST', 'CPM']).
+        """
+        try:
+            encoded_email = urllib.parse.quote_plus(email)
+            api_url = f"{SALE_CRM_API}?email={encoded_email}"
+            payload = {
+                "exp": int(time.time()) + 300  # 5 phút
+            }
+            token = jwt.encode(payload, CRM_SECRET_KEY, algorithm="HS256")
+            # Header với Authorization
+            headers = {
+                "Authorization": f"Bearer {token}"
+            }
+            logger.debug(f"Calling partner API for email {email}: {api_url}")
+            response = requests.get(api_url,headers=headers, timeout=5)
+            response.raise_for_status()  # Raises HTTPError for bad status codes
+            
+            data = response.json()
+            if not isinstance(data, list):
+                logger.error(f"Invalid API response format for email {email}: expected list, got {type(data)}")
+                raise HTTPException(status_code=500, detail="Invalid API response format")
+            
+            # Extract partner codes
+            partner_codes = [item["code"] for item in data if isinstance(item, dict) and "code" in item]
+
+            if not partner_codes:
+                logger.warning(f"No partner codes found for email {email}")
+                return []
+            
+            logger.info(f"Retrieved partner codes for email {email}: {partner_codes}")
+            return partner_codes
+        except requests.exceptions.HTTPError as e:
+            logger.error(f"HTTP error calling partner API for email {email}: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to fetch partner codes: {str(e)}")
+        except requests.exceptions.RequestException as e:
+            logger.error(f"Request error calling partner API for email {email}: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to fetch partner codes: {str(e)}")
+        except ValueError as e:
+            logger.error(f"JSON decode error for email {email}: {str(e)}")
+            raise HTTPException(status_code=500, detail="Invalid API response format")
+
+
+    @staticmethod
+    def build_and_execute_query(query_data: Dict, redshift_config: Dict, username: str) -> Dict:
         """
         Build and execute a SQL query on Redshift for a chart.
         Returns Chart.js-compatible data with labels and values or datasets.
         """
         # Fetch dataset details
         dataset = ChartQueryModel.get_dataset_details(query_data["dataset_id"])
+
+        # Fetch user's email from users table
+        conn = None
+        try:
+            conn = get_mysql_connection()
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute("SELECT email FROM users WHERE username = %s", (username,))
+            user = cursor.fetchone()
+            if not user or not user["email"]:
+                logger.error(f"No email found for username {username}")
+                raise HTTPException(status_code=404, detail="User email not found")
+            user_email = user["email"]
+        except MySQLError as e:
+            logger.error(f"Failed to fetch email for username {username}: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to fetch user email: {str(e)}")
+        finally:
+            if conn:
+                cursor.close()
+                conn.close()
 
         # Extract request data
         label_fields = query_data["label_fields"]
@@ -83,6 +193,19 @@ class ChartQueryModel:
         # Build WHERE clause
         where_conditions = []
         params = []
+
+        is_superadmin = RoleModel.check_superadmin(username)
+        if not is_superadmin:
+            # Get authorized partner codes
+            partner_codes = ChartQueryModel.check_scope_permission(user_email)
+            if not partner_codes:
+                logger.warning(f"No partner codes authorized for username {username}, email {user_email}")
+                raise HTTPException(status_code=403, detail="No authorized partner codes for this user")
+
+            # Add partner_code filter
+            where_conditions.append("partner_code IN (" + ", ".join(["%s"] * len(partner_codes)) + ")")
+            params.extend(partner_codes)
+
         for column_name, filter_data in filters.items():
             if not re.match(r'^[a-zA-Z0-9_]+$', column_name):
                 raise HTTPException(status_code=400, detail=f"Invalid column name in filter: {column_name}")
@@ -136,7 +259,6 @@ class ChartQueryModel:
         {limit_clause}
         """.strip()
         logger.info(f"Generated SQL query for dataset_id {query_data['dataset_id']}: {sql_query}")
-        print(sql_query)
 
         # Execute query on Redshift
         conn = None

@@ -6,6 +6,14 @@ from config import REDSHIFT_CONFIG
 from app.schemas.chart import ChartCreate, ChartUpdate, ChartResponse, ChartDataResponse, ChartListResponse
 from app.schemas.dashboard import ShareRequest, ShareResponse, SharedUsersResponse
 from app.schemas.chart_query import ChartQueryRequest, ChartQueryResponse
+import logging
+
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(asctime)s - %(levelname)s - %(name)s - %(message)s",
+)
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 # Chart routes
@@ -96,8 +104,16 @@ async def build_and_execute_chart_query(query: ChartQueryRequest, current_user: 
     Returns Chart.js-compatible data with labels and values.
     Requires JWT authentication and query details in the request body.
     """
-    chart_data = ChartQueryModel.build_and_execute_query(query.dict(), REDSHIFT_CONFIG)
-    return chart_data
+    try:
+        has_permission = await ChartQueryModel.check_dataset_permission(current_user, query.dataset_id)
+        if not has_permission:
+            logger.warning(f"User {current_user} denied access to dataset {query.dataset_id}")
+            raise HTTPException(status_code=403, detail="You do not have permission to access this dataset")
+        chart_data = ChartQueryModel.build_and_execute_query(query.dict(), REDSHIFT_CONFIG, current_user)
+        return chart_data
+    except ValueError as ve:
+        logger.warning(f"Query error: {str(ve)}")
+        raise HTTPException(status_code=400, detail=str(ve))
 
 @router.post("/{chart_id}/share", response_model=ShareResponse)
 async def share_chart(chart_id: int, share_data: ShareRequest, current_user: str = Depends(get_current_user)):
