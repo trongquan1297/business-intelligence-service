@@ -1,9 +1,9 @@
-import pandas as pd
-from sklearn.linear_model import LinearRegression
-import numpy as np
-from typing import Tuple, Optional, Dict, List, Any
-from app.utils import gemini, openai
-from app.services.permission_service import get_role_table_groups, execute_query_with_permission
+# import pandas as pd
+# from sklearn.linear_model import LinearRegression
+# import numpy as np
+# from typing import Tuple, Optional, Dict, List, Any
+# from app.utils import gemini, openai
+# from app.services.permission_service import get_role_table_groups, execute_query_with_permission
 
 # def predict_trend(df: pd.DataFrame, x_col: str, y_col: str, future_periods: int = 5) -> Tuple[Optional[pd.DataFrame], Optional[float]]:
 #     """
