@@ -1,6 +1,5 @@
 # database.py
-from clickhouse_driver import Client
-from config import CLICKHOUSE_CONFIG, MYSQL_CONFIG
+from config import  MYSQL_CONFIG
 import mysql.connector
 
 
