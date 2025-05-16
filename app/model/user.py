@@ -1,10 +1,40 @@
 from app.utils.database import get_mysql_connection
+from mysql.connector import Error as MySQLError
+from fastapi import HTTPException, status
+import bcrypt
 import logging
-from typing import List
+from typing import List, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
 class UserModel:
+    @staticmethod
+    def check_superadmin(username: str) -> bool:
+        """
+        Check if user has superadmin role.
+        """
+        conn = None
+        try:
+            conn = get_mysql_connection()
+            cursor = conn.cursor(dictionary=True)
+            query = """
+            SELECT 1
+            FROM user_roles ur
+            JOIN roles r ON ur.role_id = r.id
+            WHERE ur.username = %s AND r.role_name = 'superadmin'
+            LIMIT 1
+            """
+            cursor.execute(query, (username,))
+            is_superadmin = cursor.fetchone() is not None
+            logger.info(f"Checked superadmin for user {username}: {'yes' if is_superadmin else 'no'}")
+            return is_superadmin
+        except MySQLError as e:
+            logger.error(f"Failed to check superadmin for user {username}: {str(e)}")
+            raise HTTPException(status_code=500, detail="Failed to verify authorization")
+        finally:
+            if conn and conn.is_connected():
+                cursor.close()
+                conn.close()
     @staticmethod
     async def search_users(query: str) -> List[str]:
         """
@@ -50,7 +80,7 @@ class UserModel:
             cursor = conn.cursor(dictionary=True)
             
             query_sql = """
-            SELECT u.username, u.avatar_url, u.email, r.role_name AS role
+            SELECT u.username, u.email, u.active, u.avatar_url, r.role_name AS role
             FROM users u
             LEFT JOIN user_roles ur ON u.username = ur.username
             LEFT JOIN roles r ON ur.role_id = r.id
@@ -72,3 +102,180 @@ class UserModel:
             if conn and conn.is_connected():
                 cursor.close()
                 conn.close()
+
+    @staticmethod
+    async def create_user(
+        username: str,
+        password: str,
+        email: Optional[str],
+        active: bool,
+        is_admin: str
+    ) -> Dict:
+        """
+        Create a new user.
+        """
+        conn = None
+        is_superadmin = UserModel.check_superadmin(is_admin)
+        if not is_superadmin:
+            logger.warning(f"Unauthorized role creation attempt by user {is_admin}")
+            raise HTTPException(status_code=403, detail="Superadmin access required")
+        try:
+            # Hash the password
+            hashed_password = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode()
+
+            conn = get_mysql_connection()
+            cursor = conn.cursor(dictionary=True)
+            query = """
+            INSERT INTO users (username, password, email, active)
+            VALUES (%s, %s, %s, %s)
+            """
+            cursor.execute(query, (username, hashed_password, email, active))
+            conn.commit()
+            logger.info(f"Created user {username}")
+            return {
+                "username": username,
+                "email": email,
+                "active": active,
+                "avatar_url": None
+            }
+        except MySQLError as e:
+            if e.errno == 1062:  # Duplicate entry
+                logger.warning(f"User creation failed: {username} or {email} already exists")
+                raise HTTPException(status_code=400, detail="Username or email already exists")
+            logger.error(f"Failed to create user {username}: {str(e)}")
+            raise HTTPException(status_code=500, detail="Failed to create user")
+        finally:
+            if conn and conn.is_connected():
+                cursor.close()
+                conn.close()
+
+    @staticmethod
+    async def get_user_by_username(username: str) -> Optional[Dict]:
+        """
+        Retrieve user by username.
+        """
+        conn = None
+        try:
+            conn = get_mysql_connection()
+            cursor = conn.cursor(dictionary=True)
+            query = "SELECT username, email, active, avatar_url FROM users WHERE username = %s"
+            cursor.execute(query, (username,))
+            user = cursor.fetchone()
+            return user
+        except MySQLError as e:
+            logger.error(f"Failed to retrieve user {username}: {str(e)}")
+            raise HTTPException(status_code=500, detail="Failed to retrieve user")
+        finally:
+            if conn and conn.is_connected():
+                cursor.close()
+                conn.close()
+
+    @staticmethod
+    async def update_user(
+        username: str,
+        password: Optional[str],
+        active: Optional[bool],
+        is_admin: str
+    ) -> Dict:
+        """
+        Update user's password_hash and/or avatar_url.
+        """
+        conn = None
+        is_superadmin = UserModel.check_superadmin(is_admin)
+        if not is_superadmin:
+            logger.warning(f"Unauthorized role creation attempt by user {is_admin}")
+            raise HTTPException(status_code=403, detail="Superadmin access required")
+        try:
+            conn = get_mysql_connection()
+            cursor = conn.cursor(dictionary=True)
+            
+            # Build dynamic update query
+            updates = []
+            params = []
+            if password is not None:
+                hashed_password = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode()
+                updates.append("password = %s")
+                params.append(hashed_password)
+            if active is not None:
+                updates.append("active = %s")
+                params.append(active)
+            
+            if not updates:
+                logger.warning(f"No changes provided for user update: {username}")
+                raise HTTPException(status_code=400, detail="No changes provided")
+            
+            params.append(username)
+            query = f"UPDATE users SET {', '.join(updates)} WHERE username = %s"
+            logger.info(f"Executing query: {query} with params: {params}")
+            cursor.execute(query, params)
+            
+            if cursor.rowcount == 0:
+                logger.warning(f"User not found for update: {username}")
+                raise HTTPException(status_code=404, detail="User not found")
+            
+            conn.commit()
+            
+            # Retrieve updated user
+            user = await UserModel.get_user_by_username(username)
+            logger.info(f"Updated user {username}")
+            return user
+        except MySQLError as e:
+            logger.error(f"Failed to update user {username}: {str(e)}")
+            raise HTTPException(status_code=500, detail="Failed to update user")
+        finally:
+            if conn and conn.is_connected():
+                cursor.close()
+                conn.close()
+    @staticmethod
+    async def delete_user(username: str, is_admin: str) -> None:
+        """
+        Delete a user if not referenced in user_roles or group_members.
+        """
+        conn = None
+        is_superadmin =  UserModel.check_superadmin(is_admin)
+        if not is_superadmin:
+            logger.warning(f"Unauthorized role creation attempt by user {is_admin}")
+            raise HTTPException(status_code=403, detail="Superadmin access required")
+        try:
+            conn = get_mysql_connection()
+            cursor = conn.cursor(dictionary=True)
+            
+            # Delete user
+            query = "DELETE FROM users WHERE username = %s"
+            cursor.execute(query, (username,))
+            if cursor.rowcount == 0:
+                logger.warning(f"User not found for deletion: {username}")
+                raise HTTPException(status_code=404, detail="User not found")
+            
+            conn.commit()
+            logger.info(f"Deleted user {username}")
+        except MySQLError as e:
+            logger.error(f"Failed to delete user {username}: {str(e)}")
+            raise HTTPException(status_code=500, detail="Failed to delete user")
+        finally:
+            if conn and conn.is_connected():
+                cursor.close()
+                conn.close()
+    @staticmethod
+    async def get_all_users(is_admin: str) -> List[Dict]:
+        """
+        Lấy danh sách tất cả user từ database.
+        """
+        conn = None
+        is_superadmin =  UserModel.check_superadmin(is_admin)
+        if not is_superadmin:
+            logger.warning(f"Unauthorized role creation attempt by user {is_admin}")
+            raise HTTPException(status_code=403, detail="Superadmin access required")
+        try:
+            conn = get_mysql_connection()
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute("SELECT username, email, active, avatar_url FROM users")
+            users = cursor.fetchall()
+            
+            cursor.close()
+            conn.close()
+            return users
+        except Exception as e:
+            logger.error(f"Failed to get all users: {str(e)}")
+            raise HTTPException(status_code=500, detail="Failed to get all users")
+

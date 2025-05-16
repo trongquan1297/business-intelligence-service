@@ -22,7 +22,7 @@ async def get_all_roles(username: str = Depends(get_current_user)):
     """
     Retrieve all roles (superadmin only).
     """
-    roles = await RoleModel.get_all_roles()
+    roles = await RoleModel.get_all_roles(username)
     return [RoleResponse(**role) for role in roles]
 
 @router.get("/{role_id}", response_model=RoleResponse)
@@ -30,7 +30,7 @@ async def get_role(role_id: int, username: str = Depends(get_current_user)):
     """
     Retrieve a specific role by ID (superadmin only).
     """
-    role = await RoleModel.get_role(role_id)
+    role = await RoleModel.get_role(role_id, username)
     return RoleResponse(**role)
 
 @router.put("/{role_id}", response_model=RoleResponse)

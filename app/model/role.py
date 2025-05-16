@@ -41,7 +41,7 @@ class RoleModel:
         Create a new role.
         """
         conn = None
-        is_superadmin = await RoleModel.check_superadmin(username)
+        is_superadmin =  RoleModel.check_superadmin(username)
         if not is_superadmin:
             logger.warning(f"Unauthorized role creation attempt by user {username}")
             raise HTTPException(status_code=403, detail="Superadmin access required")
@@ -66,11 +66,15 @@ class RoleModel:
                 conn.close()
 
     @staticmethod
-    async def get_role(role_id: int) -> Dict:
+    async def get_role(role_id: int, current_user: str) -> Dict:
         """
         Retrieve a role by ID.
         """
         conn = None
+        is_superadmin =  RoleModel.check_superadmin(current_user)
+        if not is_superadmin:
+            logger.warning(f"Unauthorized role creation attempt by user {current_user}")
+            raise HTTPException(status_code=403, detail="Superadmin access required")
         try:
             conn = get_mysql_connection()
             cursor = conn.cursor(dictionary=True)
@@ -91,10 +95,14 @@ class RoleModel:
                 conn.close()
 
     @staticmethod
-    async def get_all_roles() -> List[Dict]:
+    async def get_all_roles(current_user: str) -> List[Dict]:
         """
         Retrieve all roles.
         """
+        is_superadmin =  RoleModel.check_superadmin(current_user)
+        if not is_superadmin:
+            logger.warning(f"Unauthorized role creation attempt by user {current_user}")
+            raise HTTPException(status_code=403, detail="Superadmin access required")
         conn = None
         try:
             conn = get_mysql_connection()
@@ -150,7 +158,7 @@ class RoleModel:
         Delete a role if not assigned to any user.
         """
         conn = None
-        is_superadmin = await RoleModel.check_superadmin(username)
+        is_superadmin = RoleModel.check_superadmin(username)
         if not is_superadmin:
             logger.warning(f"Unauthorized role creation attempt by user {username}")
             raise HTTPException(status_code=403, detail="Superadmin access required")

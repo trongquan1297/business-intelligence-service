@@ -309,7 +309,7 @@ class ChartModel:
         if "value_field" in query_data:
             query_data["value_fields"] = [query_data["value_field"]]
             del query_data["value_field"]
-        chart_data = ChartQueryModel.build_and_execute_query(query_data, redshift_config)
+        chart_data = ChartQueryModel.build_and_execute_query(query_data, redshift_config, current_user)
 
         return chart_data
     
