@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from app.dependencies import get_current_user
 from app.model.user import UserModel
-from app.schemas.user import UserSearchResponse, UserMeResponse
+from app.schemas.user import UserSearchResponse, UserMeResponse, UserResponse, UserCreate, UserUpdate
+from typing import List
 import logging
 
 logger = logging.getLogger(__name__)
@@ -31,7 +32,7 @@ async def search_users(query: str, current_user: str = Depends(get_current_user)
 @router.get("/me", response_model=UserMeResponse)
 async def get_me(current_user: str = Depends(get_current_user)):
     """
-    Lấy thông tin người dùng hiện tại: username, email, avatar_url, role.
+    Lấy thông tin người dùng hiện tại: username, email, active, avatar_url, role.
     """
     try:
         # Call UserModel to get user info
@@ -45,3 +46,46 @@ async def get_me(current_user: str = Depends(get_current_user)):
     except Exception as e:
         logger.error(f"Route: Failed to get user info: {str(e)}")
         raise HTTPException(status_code=500, detail="Failed to get user info")
+    
+
+@router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+async def create_user(user: UserCreate, current_user: str = Depends(get_current_user)):
+    """
+    Create a new user (superadmin only).
+    """
+    result = await UserModel.create_user(
+        user.username,
+        user.password,
+        user.email,
+        user.active,
+        current_user
+    )
+    return UserResponse(**result)
+
+@router.put("/{username}", response_model=UserResponse)
+async def update_user(
+    username: str,
+    user: UserUpdate,
+    current_user: str = Depends(get_current_user)
+):
+    if user.password is None and user.active is None:
+        logger.warning(f"No changes provided for user update: {username}")
+        raise HTTPException(status_code=400, detail="No changes provided")
+    result = await UserModel.update_user(username, user.password, user.active, current_user)
+    return UserResponse(**result)
+
+@router.delete("/{username}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_user(username: str, current_user: str = Depends(get_current_user)):
+    """
+    Delete a user if not referenced (superadmin only).
+    """
+    await UserModel.delete_user(username, current_user)
+    return None
+
+@router.get("/", response_model=List[UserResponse])
+async def get_all_users(current_user: str = Depends(get_current_user)):
+    """
+    Retrieve all users (superadmin only).
+    """
+    users = await UserModel.get_all_users(current_user)
+    return [UserResponse(**user) for user in users]

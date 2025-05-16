@@ -1,7 +1,17 @@
-from mysql.connector import Error
 from fastapi import HTTPException
 from app.utils.database import get_mysql_connection
+from mysql.connector import Error as MySQLError
+from app.model.role import RoleModel
 from typing import List, Dict
+import logging
+
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(asctime)s - %(levelname)s - %(name)s - %(message)s",
+)
+
+logger = logging.getLogger(__name__)
+
 
 class DatasetModel:
     @staticmethod
@@ -25,7 +35,7 @@ class DatasetModel:
 
             dataset_id = cursor.lastrowid
             return dataset_id
-        except Error as e:
+        except MySQLError as e:
             raise HTTPException(status_code=500, detail=f"Failed to create dataset: {str(e)}")
         finally:
             if conn:
@@ -33,12 +43,16 @@ class DatasetModel:
                 conn.close()
 
     @staticmethod
-    def get_all_datasets() -> List[Dict]:
+    def get_all_datasets(current_user: str) -> List[Dict]:
         """
         Retrieve all datasets from the datasets table.
         Returns a list of dictionaries with id, database, table_name, and schema_name.
         """
         conn = None
+        is_superadmin = RoleModel.check_superadmin(current_user)
+        if not is_superadmin:
+            logger.warning(f"Unauthorized dataset retrieval attempt by user {current_user}")
+            raise HTTPException(status_code=403, detail="Superadmin access required")
         try:
             conn = get_mysql_connection()
             cursor = conn.cursor(dictionary=True)
@@ -50,7 +64,7 @@ class DatasetModel:
             cursor.execute(query)
             datasets = cursor.fetchall()
             return datasets
-        except Error as e:
+        except MySQLError as e:
             raise HTTPException(status_code=500, detail=f"Failed to fetch datasets: {str(e)}")
         finally:
             if conn:
@@ -78,9 +92,135 @@ class DatasetModel:
             if cursor.rowcount == 0:
                 return False
             return True
-        except Error as e:
+        except MySQLError as e:
             raise HTTPException(status_code=500, detail=f"Failed to delete dataset: {str(e)}")
         finally:
             if conn:
+                cursor.close()
+                conn.close()
+
+    @staticmethod
+    async def create_permission(dataset_id: int, entity_type: str, entity_id: str, permission_type: str, current_user: str) -> Dict:
+        """
+        Create a new dataset permission.
+        """
+        conn = None
+        is_superadmin =  RoleModel.check_superadmin(current_user)
+        if not is_superadmin:
+            logger.warning(f"Unauthorized role creation attempt by user {current_user}")
+            raise HTTPException(status_code=403, detail="Superadmin access required")
+        try:
+            conn = get_mysql_connection()
+            cursor = conn.cursor(dictionary=True)
+            
+            # Validate dataset_id
+            cursor.execute("SELECT 1 FROM datasets WHERE id = %s", (dataset_id,))
+            if not cursor.fetchone():
+                logger.warning(f"Dataset not found: id {dataset_id}")
+                raise HTTPException(status_code=404, detail="Dataset not found")
+            
+            # Validate entity_id based on entity_type
+            if entity_type == "user":
+                cursor.execute("SELECT 1 FROM users WHERE username = %s", (entity_id,))
+                if not cursor.fetchone():
+                    logger.warning(f"User not found: {entity_id}")
+                    raise HTTPException(status_code=404, detail="User not found")
+            elif entity_type == "group":
+                cursor.execute("SELECT 1 FROM `groups` WHERE name = %s", (entity_id,))
+                if not cursor.fetchone():
+                    logger.warning(f"Group not found: id {entity_id}")
+                    raise HTTPException(status_code=404, detail="Group not found")
+            
+            # Insert permission
+            query = """
+            INSERT INTO dataset_permissions (dataset_id, entity_type, entity_id, permission_type)
+            VALUES (%s, %s, %s, %s)
+            """
+            cursor.execute(query, (dataset_id, entity_type, entity_id, permission_type))
+            conn.commit()
+            permission_id = cursor.lastrowid
+            logger.info(f"Created permission id {permission_id} for dataset {dataset_id}, {entity_type} {entity_id}")
+            return {
+                "id": permission_id,
+                "dataset_id": dataset_id,
+                "entity_type": entity_type,
+                "entity_id": entity_id,
+                "permission_type": permission_type
+            }
+        except MySQLError as e:
+            if e.errno == 1062:  # Duplicate entry
+                logger.warning(f"Permission already exists for dataset {dataset_id}, {entity_type} {entity_id}, {permission_type}")
+                raise HTTPException(status_code=400, detail="Permission already exists")
+            logger.error(f"Failed to create permission for dataset {dataset_id}: {str(e)}")
+            raise HTTPException(status_code=500, detail="Failed to create permission")
+        finally:
+            if conn and conn.is_connected():
+                cursor.close()
+                conn.close()
+
+    @staticmethod
+    async def delete_permission(permission_id: int, current_user: str) -> None:
+        """
+        Delete a dataset permission by id.
+        """
+        is_superadmin =  RoleModel.check_superadmin(current_user)
+        if not is_superadmin:
+            logger.warning(f"Unauthorized role creation attempt by user {current_user}")
+            raise HTTPException(status_code=403, detail="Superadmin access required")
+        conn = None
+        try:
+            conn = get_mysql_connection()
+            cursor = conn.cursor(dictionary=True)
+            
+            # Delete permission
+            query = "DELETE FROM dataset_permissions WHERE id = %s"
+            cursor.execute(query, (permission_id,))
+            if cursor.rowcount == 0:
+                logger.warning(f"Permission not found: id {permission_id}")
+                raise HTTPException(status_code=404, detail="Permission not found")
+            conn.commit()
+            logger.info(f"Deleted permission id {permission_id}")
+        except MySQLError as e:
+            logger.error(f"Failed to delete permission id {permission_id}: {str(e)}")
+            raise HTTPException(status_code=500, detail="Failed to delete permission")
+        finally:
+            if conn and conn.is_connected():
+                cursor.close()
+                conn.close()
+
+    @staticmethod
+    async def get_dataset_permissions(dataset_id: int, current_user: str) -> List[Dict]:
+        """
+        Retrieve all permissions for a dataset.
+        """
+        conn = None
+        is_superadmin =  RoleModel.check_superadmin(current_user)
+        if not is_superadmin:
+            logger.warning(f"Unauthorized role creation attempt by user {current_user}")
+            raise HTTPException(status_code=403, detail="Superadmin access required")
+        try:
+            conn = get_mysql_connection()
+            cursor = conn.cursor(dictionary=True)
+            
+            # Validate dataset_id
+            cursor.execute("SELECT 1 FROM datasets WHERE id = %s", (dataset_id,))
+            if not cursor.fetchone():
+                logger.warning(f"Dataset not found: id {dataset_id}")
+                raise HTTPException(status_code=404, detail="Dataset not found")
+            
+            # Get permissions
+            query = """
+            SELECT id, dataset_id, entity_type, entity_id, permission_type
+            FROM dataset_permissions
+            WHERE dataset_id = %s
+            """
+            cursor.execute(query, (dataset_id,))
+            permissions = cursor.fetchall()
+            return permissions
+        except MySQLError as e:
+            logger.error(f"Failed to fetch permissions for dataset {dataset_id}: {str(e)}")
+            raise HTTPException(status_code=500, detail="Failed to fetch permissions")
+        finally:
+            if conn and conn.is_connected():
                 cursor.close()
                 conn.close()
