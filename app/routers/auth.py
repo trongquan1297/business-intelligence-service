@@ -1,10 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Response, Cookie
 from fastapi.security import OAuth2PasswordBearer
 from app.models import LoginRequest, SSORequest
+from app.csrf import verify_csrf_token
 from app.dependencies import get_current_user, create_access_token, create_refresh_token, store_refresh_token, validate_refresh_token, delete_refresh_token
 from app.services.auth_service import authenticate_user, AppotaSSO
 from app.services.user_service import check_sso_user_exists
 import requests
+import secrets
 from typing import Optional
 from datetime import timedelta, datetime
 from zoneinfo import ZoneInfo
@@ -16,6 +18,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
+
+def generate_csrf_token() -> str:
+    return secrets.token_urlsafe(32)
 
 @router.post("/login", response_model=dict)
 async def login(request: LoginRequest, response: Response):
@@ -31,6 +36,16 @@ async def login(request: LoginRequest, response: Response):
         refresh_token = create_refresh_token()
         refresh_token_expires = datetime.now(ZoneInfo("Asia/Bangkok")) + timedelta(days=APP_REFRESH_TOKEN_EXPIRE_DAYS)
         store_refresh_token(request.username, refresh_token, refresh_token_expires)
+
+        # Set CSRF token
+        # response.set_cookie(
+        #     key="csrf_token",
+        #     value=generate_csrf_token(),
+        #     httponly=False,  # ⚠️ Phải false để JS đọc được
+        #     secure=True,
+        #     samesite="strict",  # Cross-origin phải none
+        #     path="/"
+        # )
         
         # Set cookies
         response.set_cookie(
@@ -91,6 +106,18 @@ async def sso_login(request: SSORequest, response: Response):
         refresh_token = create_refresh_token()
         refresh_token_expires = datetime.now(ZoneInfo("Asia/Bangkok")) + timedelta(days=APP_REFRESH_TOKEN_EXPIRE_DAYS)
         store_refresh_token(username, refresh_token, refresh_token_expires)
+
+        logger.debug(f"SSO access_token info: {jwt_token} and  refresh token: {refresh_token}")
+
+        # Set CSRF token
+        # response.set_cookie(
+        #     key="csrf_token",
+        #     value=generate_csrf_token(),
+        #     httponly=False,  # ⚠️ Phải false để JS đọc được
+        #     secure=True,
+        #     samesite="strict",  # Cross-origin phải none
+        #     path="/"
+        # )
         
         # Set cookies
         response.set_cookie(
@@ -111,6 +138,7 @@ async def sso_login(request: SSORequest, response: Response):
             max_age=APP_REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60, 
             path="/"
         )
+        
         
         logger.info(f"Issued tokens for SSO user: {username}")
         return {"message": "SSO login successful"}
@@ -201,6 +229,7 @@ async def logout(
     """
     Đăng xuất người dùng, xóa cookies và vô hiệu hóa refresh token.
     """
+
     logger.debug(f"Logging out user: {current_user}")
     delete_refresh_token(current_user) 
     # Clear cookies
