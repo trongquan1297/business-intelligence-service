@@ -153,8 +153,7 @@ def get_admin_user(username: str = Depends(get_current_user)):
         raise HTTPException(status_code=403, detail="Admin access required")
     return username
 
-# def init_clients():
-#     global clickhouse_client, mysql_conn
-#     clickhouse_client = get_clickhouse_client()
-#     mysql_conn = get_mysql_connection()
+def init_clients():
+    global clickhouse_client, mysql_conn
+    mysql_conn = get_mysql_connection()
 
