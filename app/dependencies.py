@@ -1,6 +1,6 @@
 from fastapi import Depends, HTTPException, status, Cookie
 from fastapi.security import OAuth2PasswordBearer
-from app.utils.database import get_clickhouse_client, get_mysql_connection
+from app.utils.database import get_mysql_connection
 from app.services.user_service import get_user_role
 from jose import JWTError, jwt
 from datetime import datetime, timedelta
@@ -155,6 +155,5 @@ def get_admin_user(username: str = Depends(get_current_user)):
 
 def init_clients():
     global clickhouse_client, mysql_conn
-    clickhouse_client = get_clickhouse_client()
     mysql_conn = get_mysql_connection()
 
