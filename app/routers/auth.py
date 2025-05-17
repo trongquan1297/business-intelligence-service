@@ -38,14 +38,14 @@ async def login(request: LoginRequest, response: Response):
         store_refresh_token(request.username, refresh_token, refresh_token_expires)
 
         # Set CSRF token
-        # response.set_cookie(
-        #     key="csrf_token",
-        #     value=generate_csrf_token(),
-        #     httponly=False,  # ⚠️ Phải false để JS đọc được
-        #     secure=True,
-        #     samesite="strict",  # Cross-origin phải none
-        #     path="/"
-        # )
+        response.set_cookie(
+            key="csrf_token",
+            value=generate_csrf_token(),
+            httponly=False,  # ⚠️ Phải false để JS đọc được
+            secure=True,
+            samesite="strict",  # Cross-origin phải none
+            path="/"
+        )
         
         # Set cookies
         response.set_cookie(
@@ -110,14 +110,14 @@ async def sso_login(request: SSORequest, response: Response):
         logger.debug(f"SSO access_token info: {jwt_token} and  refresh token: {refresh_token}")
 
         # Set CSRF token
-        # response.set_cookie(
-        #     key="csrf_token",
-        #     value=generate_csrf_token(),
-        #     httponly=False,  # ⚠️ Phải false để JS đọc được
-        #     secure=True,
-        #     samesite="strict",  # Cross-origin phải none
-        #     path="/"
-        # )
+        response.set_cookie(
+            key="csrf_token",
+            value=generate_csrf_token(),
+            httponly=False,  # ⚠️ Phải false để JS đọc được
+            secure=True,
+            samesite="strict",  # Cross-origin phải none
+            path="/"
+        )
         
         # Set cookies
         response.set_cookie(

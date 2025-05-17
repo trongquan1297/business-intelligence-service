@@ -2,8 +2,10 @@ from fastapi import FastAPI
 from app.routers import auth, database_metadata, chart, dataset, dashboard, comment, user, role, group
 from app.dependencies import init_clients
 from fastapi.middleware.cors import CORSMiddleware
+from app.csrf_middleware import CSRFMiddleware
 
 app = FastAPI(title="AI Chat API", description="API for AI-powered chat and analytics")
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000","https://bi-dev.appotapay.com"],  # React/Next.js dev URL
@@ -11,6 +13,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.add_middleware(CSRFMiddleware)
 
 @app.on_event("startup")
 async def startup_event():
