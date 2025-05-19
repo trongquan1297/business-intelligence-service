@@ -40,8 +40,6 @@ async def get_me(current_user: str = Depends(get_current_user)):
         if not user_info:
             logger.warning(f"Route: User not found for username '{current_user}'")
             raise HTTPException(status_code=404, detail="User not found")
-        
-        logger.info(f"Route: Retrieved user info for {current_user}")
         return UserMeResponse(**user_info)
     except Exception as e:
         logger.error(f"Route: Failed to get user info: {str(e)}")

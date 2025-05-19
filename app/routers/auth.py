@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Response, Cookie
 from fastapi.security import OAuth2PasswordBearer
 from app.models import LoginRequest, SSORequest
-from app.csrf import verify_csrf_token
 from app.dependencies import get_current_user, create_access_token, create_refresh_token, store_refresh_token, validate_refresh_token, delete_refresh_token
+from app.model.user import UserModel
 from app.services.auth_service import authenticate_user, AppotaSSO
 from app.services.user_service import check_sso_user_exists
 import requests
@@ -79,24 +79,27 @@ async def sso_login(request: SSORequest, response: Response):
     """
     try:
         sso = AppotaSSO()
-        # Yêu cầu access token từ authorization code
+        # Request access token from SSO
         access_token = sso.request_access_token(request.authorization_code)
         if not access_token:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Failed to obtain access token")
 
-        # Lấy thông tin người dùng từ access token
+        # Get user info from SSO
         user_info = sso.get_me(access_token)
         if not user_info:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Failed to fetch user info from SSO")
 
-        # Kiểm tra xem người dùng có tồn tại trong hệ thống không
+        # Check if user exists in the system
         username = check_sso_user_exists(user_info)
         avatar = user_info.get('avatar', None)
+
         if not username:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"User with email {user_info.get('email', 'unknown')} does not exist in the system"
             )
+        # Update avatar url into database
+        await UserModel.update_avatar_url(avatar, username)
 
         # Tạo JWT access token và refresh token
         access_token_expires = timedelta(minutes=APP_ACCESS_TOKEN_EXPIRE_MINUTES)
@@ -107,15 +110,13 @@ async def sso_login(request: SSORequest, response: Response):
         refresh_token_expires = datetime.now(ZoneInfo("Asia/Bangkok")) + timedelta(days=APP_REFRESH_TOKEN_EXPIRE_DAYS)
         store_refresh_token(username, refresh_token, refresh_token_expires)
 
-        logger.debug(f"SSO access_token info: {jwt_token} and  refresh token: {refresh_token}")
-
         # Set CSRF token
         response.set_cookie(
             key="csrf_token",
             value=generate_csrf_token(),
-            httponly=False,  # ⚠️ Phải false để JS đọc được
+            httponly=False, 
             secure=True,
-            samesite="strict",  # Cross-origin phải none
+            samesite="strict",  
             path="/"
         )
         
@@ -124,7 +125,7 @@ async def sso_login(request: SSORequest, response: Response):
             key="access_token",
             value=jwt_token,
             httponly=True,
-            secure=True,  # Set to False for local testing without HTTPS
+            secure=True,
             samesite="strict",
             max_age=int(access_token_expires.total_seconds()),
             path="/"
@@ -133,7 +134,7 @@ async def sso_login(request: SSORequest, response: Response):
             key="refresh_token",
             value=refresh_token,
             httponly=True,
-            secure=True,  # Set to False for local testing without HTTPS
+            secure=True,
             samesite="strict",
             max_age=APP_REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60, 
             path="/"
@@ -175,6 +176,16 @@ async def refresh_access_token(
     refresh_token_expires = datetime.now(ZoneInfo("Asia/Bangkok")) + timedelta(days=APP_REFRESH_TOKEN_EXPIRE_DAYS)
     
     store_refresh_token(user_id, new_refresh_token, refresh_token_expires)
+
+    # Set CSRF token
+    response.set_cookie(
+        key="csrf_token",
+        value=generate_csrf_token(),
+        httponly=False,  
+        secure=True,
+        samesite="strict",
+        path="/"
+    )
     
     # Set cookies
     response.set_cookie(
@@ -232,7 +243,17 @@ async def logout(
 
     logger.debug(f"Logging out user: {current_user}")
     delete_refresh_token(current_user) 
-    # Clear cookies
+    
+    # Clear CSRF token
+    response.delete_cookie(
+        key="csrf_token",
+        path="/",
+        httponly=False,
+        secure=True,  # Set to False for local testing without HTTPS
+        samesite="strict"
+    )
+
+    # Clear access and refresh tokens
     response.delete_cookie(
         key="access_token",
         path="/",
