@@ -258,7 +258,6 @@ class ChartQueryModel:
         {order_by_clause}
         {limit_clause}
         """.strip()
-        logger.info(f"Generated SQL query for dataset_id {query_data['dataset_id']}: {sql_query}")
 
         # Execute query on Redshift
         conn = None

@@ -26,7 +26,7 @@ class UserModel:
             """
             cursor.execute(query, (username,))
             is_superadmin = cursor.fetchone() is not None
-            logger.info(f"Checked superadmin for user {username}: {'yes' if is_superadmin else 'no'}")
+
             return is_superadmin
         except MySQLError as e:
             logger.error(f"Failed to check superadmin for user {username}: {str(e)}")
@@ -92,8 +92,6 @@ class UserModel:
             if not user_info:
                 logger.warning(f"UserModel: User not found for username '{username}'")
                 raise Exception("User not found")
-
-            logger.info(f"UserModel: Retrieved info for user '{username}'")
             return user_info
         except Exception as e:
             logger.error(f"UserModel: Failed to retrieve user info: {str(e)}")
@@ -278,4 +276,25 @@ class UserModel:
         except Exception as e:
             logger.error(f"Failed to get all users: {str(e)}")
             raise HTTPException(status_code=500, detail="Failed to get all users")
+        
+    @staticmethod
+    async def update_avatar_url(avatar_url: str, username: str) -> None:
+        """
+        Cập nhật avatar_url của người dùng.
+        """
+        conn = None
+        try:
+            conn = get_mysql_connection()
+            cursor = conn.cursor(dictionary=True)
+            query = "UPDATE users SET avatar_url = %s WHERE username = %s"
+            cursor.execute(query, (avatar_url, username))
+            conn.commit()
+            logger.info(f"Updated avatar URL for user {username}")
+        except MySQLError as e:
+            logger.error(f"Failed to update avatar URL for user {username}: {str(e)}")
+            raise HTTPException(status_code=500, detail="Failed to update avatar URL")
+        finally:
+            if conn and conn.is_connected():
+                cursor.close()
+                conn.close()
 

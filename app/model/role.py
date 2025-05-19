@@ -25,7 +25,7 @@ class RoleModel:
             """
             cursor.execute(query, (username,))
             is_superadmin = cursor.fetchone() is not None
-            logger.info(f"Checked superadmin for user {username}: {'yes' if is_superadmin else 'no'}")
+
             return is_superadmin
         except MySQLError as e:
             logger.error(f"Failed to check superadmin for user {username}: {str(e)}")
