@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
-from app.schemas.comment import CommentCreate, CommentResponse
+from app.schemas.comment import CommentCreate, CommentResponse, NotificationResponse
+from typing import List
 from app.model.comment import CommentModel
 from app.utils.database import get_mysql_connection
 from app.dependencies import get_current_user
@@ -12,7 +13,7 @@ async def create_comment(comment_data: CommentCreate, current_user: str = Depend
     Create a new comment for a resource. Requires view access to the resource.
     Requires JWT authentication.
     """
-    comment_id = CommentModel.create_comment(comment_data.dict(), current_user)
+    comment_id = await CommentModel.create_comment(comment_data.dict(), current_user)
     conn = get_mysql_connection()
     try:
         cursor = conn.cursor(dictionary=True)
@@ -68,3 +69,11 @@ async def delete_comment(comment_id: int, current_user: str = Depends(get_curren
     finally:
         cursor.close()
         conn.close()
+
+@router.get("/notifications", response_model=List[NotificationResponse])
+async def get_notifications(username: str = Depends(get_current_user)):
+    """
+    Retrieve notifications for the current user.
+    """
+    notifications = await CommentModel.get_notifications(username)
+    return [NotificationResponse(**n) for n in notifications]
