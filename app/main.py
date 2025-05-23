@@ -1,10 +1,13 @@
-from fastapi import FastAPI, WebSocket, Depends, WebSocketDisconnect, HTTPException, status
+from fastapi import FastAPI, WebSocket, Depends, WebSocketDisconnect, HTTPException, Request
 from app.routers import auth, database_metadata, chart, dataset, dashboard, comment, user, role, group
 from app.dependencies import init_clients, get_current_user
 from app.model.websocket import table
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import RedirectResponse
 from botocore.exceptions import ClientError
 from fastapi.responses import JSONResponse
+from config import APP_ENV
 import json
 from app.csrf_middleware import CSRFMiddleware
 from typing import Dict
@@ -13,6 +16,18 @@ import logging
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="AI Chat API", description="API for AI-powered chat and analytics")
+
+class ForceHTTPSMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        if APP_ENV == "local":
+            return await call_next(request)
+        proto = request.headers.get("x-forwarded-proto")
+        if proto != "https":
+            # Nếu không phải https, redirect thủ công
+            return RedirectResponse("https://" + request.url.hostname + str(request.url.path))
+        return await call_next(request)
+
+app.add_middleware(ForceHTTPSMiddleware)
 
 app.add_middleware(
     CORSMiddleware,

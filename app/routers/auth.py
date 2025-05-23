@@ -10,7 +10,7 @@ import secrets
 from typing import Optional
 from datetime import timedelta, datetime
 from zoneinfo import ZoneInfo
-from config import APP_ACCESS_TOKEN_EXPIRE_MINUTES, APP_REFRESH_TOKEN_EXPIRE_DAYS
+from config import APP_ACCESS_TOKEN_EXPIRE_MINUTES, APP_REFRESH_TOKEN_EXPIRE_DAYS, APP_CSRF_DOMAIN
 import logging
 
 logger = logging.getLogger(__name__)
@@ -43,7 +43,8 @@ async def login(request: LoginRequest, response: Response):
             value=generate_csrf_token(),
             httponly=False,  # ⚠️ Phải false để JS đọc được
             secure=True,
-            samesite="strict",  # Cross-origin phải none
+            samesite="None",
+            domain=APP_CSRF_DOMAIN,
             path="/"
         )
         
@@ -116,7 +117,8 @@ async def sso_login(request: SSORequest, response: Response):
             value=generate_csrf_token(),
             httponly=False, 
             secure=True,
-            samesite="strict",  
+            ssamesite="None",
+            domain=APP_CSRF_DOMAIN,
             path="/"
         )
         
@@ -183,7 +185,8 @@ async def refresh_access_token(
         value=generate_csrf_token(),
         httponly=False,  
         secure=True,
-        samesite="strict",
+        samesite="None",
+        domain=APP_CSRF_DOMAIN,
         path="/"
     )
     
