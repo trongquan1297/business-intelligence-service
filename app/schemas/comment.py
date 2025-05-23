@@ -1,7 +1,7 @@
 from pydantic import BaseModel, validator
 from datetime import datetime
 from enum import Enum
-from typing import Optional
+from typing import Optional, Literal, List
 
 class ResourceType(str, Enum):
     dashboard = "dashboard"
@@ -43,3 +43,15 @@ class CommentResponse(BaseModel):
         json_encoders = {
             datetime: lambda v: v.isoformat()
         }
+
+class NotificationResponse(BaseModel):
+    id: int
+    username: str
+    type: Literal["tagged"]  # Extensible for future types
+    resource_type: ResourceType
+    resource_id: int
+    triggered_by: str
+    triggered_by_avatar_url: str
+    comment_id: int
+    created_at: datetime
+    is_read: bool

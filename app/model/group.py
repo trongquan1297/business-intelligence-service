@@ -181,10 +181,8 @@ class GroupModel:
             query = "DELETE FROM group_members WHERE group_id = %s AND username = %s"
             cursor.execute(query, (group_id, username))
             if cursor.rowcount == 0:
-                logger.warning(f"User {username} not found in group id {group_id}")
                 raise HTTPException(status_code=404, detail="User not found in group")
             conn.commit()
-            logger.info(f"Removed user {username} from group id {group_id}")
         except MySQLError as e:
             logger.error(f"Failed to remove user {username} from group id {group_id}: {str(e)}")
             raise HTTPException(status_code=500, detail="Failed to remove group member")
@@ -208,10 +206,8 @@ class GroupModel:
                 query = """
                 SELECT * FROM `groups`
                 """
-                logger.info(f"Superadmin {username} is accessing all groups")
                 cursor.execute(query)
                 groups = cursor.fetchall()
-                logger.info(f"Retrieved groups {groups}")
             else:
                 query_admin_groups = """
                 SELECT id, name
@@ -221,7 +217,6 @@ class GroupModel:
                 """
                 cursor.execute(query_admin_groups)
                 groups = cursor.fetchall()
-                logger.info(f"Retrieved groups {groups}")
             return groups
         except MySQLError as e:
             logger.error(f"Failed to get groups for user: {str(e)}")

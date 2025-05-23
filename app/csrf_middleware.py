@@ -2,7 +2,7 @@ from fastapi import Request, HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
 
-CSRF_EXCLUDE_PATHS = {"/api/auth/login", "/api/auth/sso", "/api/auth/refresh"}
+CSRF_EXCLUDE_PATHS = {"/api/auth/login", "/api/auth/sso", "/api/auth/refresh", "/ws", "/api/auth/logout", "/api/notify"}
 
 class CSRFMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):

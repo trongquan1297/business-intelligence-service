@@ -13,15 +13,6 @@ REDSHIFT_CONFIG = {
     "port": os.getenv("REDSHIFT_PORT", "5439")
 }
 
-# Cấu hình Clickhouse
-# CLICKHOUSE_CONFIG = {
-#     'host': os.getenv('CLICKHOUSE_HOST', 'localhost'),
-#     'port': int(os.getenv('CLICKHOUSE_PORT', 9000)),
-#     'user': os.getenv('CLICKHOUSE_USER', 'default'),
-#     'password': os.getenv('CLICKHOUSE_PASSWORD', ''),
-#     'database': os.getenv('CLICKHOUSE_DATABASE', 'analytics')
-# }
-
 MYSQL_CONFIG = {
     'host': os.getenv('MYSQL_HOST', 'localhost'),
     'port': int(os.getenv('MYSQL_PORT', 3306)),
@@ -64,6 +55,14 @@ BI_FRONTEND_URL = os.environ.get("BI_FRONTEND_URL", "http://localhost:3000")
 
 SALE_CRM_API = os.environ.get("SALE_CRM_API")
 CRM_SECRET_KEY = os.environ.get("CRM_SECRET_KEY")
+
+AWS_CONFIG = {
+    'aws_access_key_id': os.getenv('AWS_ACCESS_KEY_ID'),
+    'aws_secret_access_key': os.getenv('AWS_SECRET_ACCESS_KEY'),
+    'region_name': os.getenv('AWS_REGION_NAME', 'ap-southeast-1'),
+    'sqs_queue_url': os.getenv('SQS_QUEUE_URL'),
+    'dynamodb_table_name': os.getenv('DYNAMODB_TABLE_NAME', 'WebSocketConnections'),
+}
 
 
     
