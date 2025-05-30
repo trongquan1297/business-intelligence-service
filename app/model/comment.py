@@ -33,6 +33,9 @@ class CommentModel:
             if resource_type not in [ResourceType.dashboard]:
                 raise HTTPException(status_code=400, detail="Invalid resource type. Only 'dashboard' is supported currently.")
             
+            # Convert resource_type to string for database storage
+            resource_type_str = resource_type.value if isinstance(resource_type, ResourceType) else str(resource_type)
+            
             # Validate tagged usernames
             valid_tags = []
             if tagged_usernames:
@@ -71,7 +74,7 @@ class CommentModel:
             VALUES (%s, %s, %s, %s, NOW())
             """
             values = (
-                resource_type,
+                resource_type_str,  # Use the string value
                 resource_id,
                 current_user,
                 comment_data["content"]
@@ -119,7 +122,7 @@ class CommentModel:
                     "notification_id": notification['id'],
                     "username": notification['username'],
                     "type": notification['type'],
-                    "resource_type": resource_type,
+                    "resource_type": resource_type_str,
                     "resource_id": resource_id,
                     "triggered_by": current_user,
                     "triggered_by_avatar_url": avatar_url['avatar_url'],
@@ -129,7 +132,7 @@ class CommentModel:
                 })
             conn.commit()
 
-            logger.info(f"Created comment {comment_id} for {resource_type} {resource_id} by {current_user}")
+            logger.info(f"Created comment {comment_id} for {resource_type_str} {resource_id} by {current_user}")
             return comment_id
         except MySQLError as e:
             logger.error(f"Failed to create comment: {str(e)}")
