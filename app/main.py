@@ -1,10 +1,8 @@
-from fastapi import FastAPI, WebSocket, Depends, WebSocketDisconnect, HTTPException, Request
+from fastapi import FastAPI, WebSocket, Depends, WebSocketDisconnect, HTTPException
 from app.routers import auth, database_metadata, chart, dataset, dashboard, comment, user, role, group
-from app.dependencies import init_clients, get_current_user
+from app.dependencies import init_clients, get_current_user, verify_jwt
 from app.model.websocket import table
 from fastapi.middleware.cors import CORSMiddleware
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import RedirectResponse
 from botocore.exceptions import ClientError
 from fastapi.responses import JSONResponse
 from config import APP_ENV
@@ -16,14 +14,6 @@ import logging
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="AI Chat API", description="API for AI-powered chat and analytics")
-
-# class ForceHTTPSMiddleware(BaseHTTPMiddleware):
-#     async def dispatch(self, request: Request, call_next):
-#         if APP_ENV == "local":
-#             return await call_next(request)
-#         return RedirectResponse("https://" + request.url.hostname + str(request.url.path))
-
-# app.add_middleware(ForceHTTPSMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -55,7 +45,10 @@ active_connections: Dict[str, WebSocket] = {}
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket, username: str = Depends(get_current_user)):
     connection_id = str(id(websocket))  # Unique ID for connection
-    endpoint = "ws://localhost:8000/ws"  # Update for production
+    if APP_ENV == "local":
+        endpoint = "ws://localhost:8000/ws"
+    elif  APP_ENV == "develop":
+        endpoint = "wss://bi-dev.appotapay.com/ws"
     await websocket.accept()
     try:
         table.put_item(
@@ -87,7 +80,7 @@ async def websocket_endpoint(websocket: WebSocket, username: str = Depends(get_c
             logger.error(f"Failed to delete connection for {username}: {str(e)}")
 
 @app.post("/api/notify")
-async def notify(notification: dict):
+async def notify(notification: dict, payload: dict = Depends(verify_jwt)):
     """
     Push notification to connected clients.
     """

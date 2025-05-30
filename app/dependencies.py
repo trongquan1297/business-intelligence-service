@@ -1,5 +1,5 @@
 from fastapi import Depends, HTTPException, status, Cookie
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import OAuth2PasswordBearer, HTTPBearer, HTTPAuthorizationCredentials
 from app.utils.database import get_mysql_connection
 from app.services.user_service import get_user_role
 from jose import JWTError, jwt
@@ -21,6 +21,8 @@ logger = logging.getLogger(__name__)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
 
+security = HTTPBearer()
+
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()
     if expires_delta:
@@ -30,6 +32,18 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode.update({"exp": expire})
     encoded_jwt = jwt.encode(to_encode, APP_SECRET_KEY, algorithm=APP_ALGORITHM)
     return encoded_jwt
+
+def verify_jwt(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    access_token = credentials.credentials
+    logger.debug(f"Verifying JWT: {access_token}")
+    if not access_token:
+        logger.warning("No access token provided")
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    try:
+        payload = jwt.decode(access_token, APP_SECRET_KEY, algorithms=[APP_ALGORITHM])
+        return payload  # Trả về thông tin trong token nếu cần
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token expired")
 
 async def get_current_user(access_token: Optional[str] = Cookie(None)):
     credentials_exception = HTTPException(
