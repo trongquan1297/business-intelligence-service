@@ -17,17 +17,13 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="AI Chat API", description="API for AI-powered chat and analytics")
 
-class ForceHTTPSMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
-        if APP_ENV == "local":
-            return await call_next(request)
-        proto = request.headers.get("x-forwarded-proto")
-        if proto != "https":
-            # Nếu không phải https, redirect thủ công
-            return RedirectResponse("https://" + request.url.hostname + str(request.url.path))
-        return await call_next(request)
+# class ForceHTTPSMiddleware(BaseHTTPMiddleware):
+#     async def dispatch(self, request: Request, call_next):
+#         if APP_ENV == "local":
+#             return await call_next(request)
+#         return RedirectResponse("https://" + request.url.hostname + str(request.url.path))
 
-app.add_middleware(ForceHTTPSMiddleware)
+# app.add_middleware(ForceHTTPSMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
