@@ -176,34 +176,39 @@ class UserModel:
         is_admin: str
     ) -> Dict:
         """
-        Update user's password_hash and/or avatar_url.
+        Update user's password and/or active status.
+        Only superadmin can update users.
         """
-        conn = None
+        # Check if current user is superadmin
         is_superadmin = UserModel.check_superadmin(is_admin)
         if not is_superadmin:
-            logger.warning(f"Unauthorized role creation attempt by user {is_admin}")
+            logger.warning(f"Unauthorized user update attempt by user {is_admin}")
             raise HTTPException(status_code=403, detail="Superadmin access required")
+
+        conn = None
         try:
             conn = get_mysql_connection()
             cursor = conn.cursor(dictionary=True)
             
-            # Build dynamic update query
-            updates = []
-            params = []
+            # Define allowed columns and their values
+            allowed_updates = {}
             if password is not None:
                 hashed_password = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode()
-                updates.append("password = %s")
-                params.append(hashed_password)
+                allowed_updates['password'] = hashed_password
             if active is not None:
-                updates.append("active = %s")
-                params.append(active)
+                allowed_updates['active'] = active
             
-            if not updates:
+            if not allowed_updates:
                 logger.warning(f"No changes provided for user update: {username}")
                 raise HTTPException(status_code=400, detail="No changes provided")
             
-            params.append(username)
-            query = f"UPDATE users SET {', '.join(updates)} WHERE username = %s"
+            # Build the query using only allowed columns
+            set_clause = ", ".join(f"{col} = %s" for col in allowed_updates.keys())
+            query = f"UPDATE users SET {set_clause} WHERE username = %s"
+            
+            # Prepare parameters in the correct order
+            params = list(allowed_updates.values()) + [username]
+            
             logger.info(f"Executing query: {query} with params: {params}")
             cursor.execute(query, params)
             
@@ -224,6 +229,7 @@ class UserModel:
             if conn and conn.is_connected():
                 cursor.close()
                 conn.close()
+
     @staticmethod
     async def delete_user(username: str, is_admin: str) -> None:
         """
