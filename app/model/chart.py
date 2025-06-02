@@ -229,6 +229,21 @@ class ChartModel:
                 shared_users = [row["shared_with"] for row in cursor.fetchall()]
                 chart["shared_users"] = shared_users
 
+                # GET dataset name
+                cursor.execute("""
+                    SELECT schema_name, table_name FROM datasets WHERE id = %s
+                """, (chart["dataset_id"],))
+
+                row = cursor.fetchone()
+                logger.debug(f"Dataset row: {row}")
+
+                if row:
+                    dataset_name = f"{row['schema_name']}.{row['table_name']}"
+                else:
+                    dataset_name = None
+
+                chart["config"]["dataset_name"] = dataset_name
+
             return charts
         except MySQLError as e:
             logger.error(f"Failed to fetch charts: {str(e)}")
