@@ -131,6 +131,21 @@ class DashboardModel:
             if cursor.rowcount == 0:
                 return False
             logger.info(f"Deleted dashboard {dashboard_id}")
+
+            # Also delete associated shared records
+            cursor.execute("""
+                DELETE FROM shared
+                WHERE resource_type = 'dashboard' AND resource_id = %s
+            """, (dashboard_id,))
+            conn.commit()
+
+            # Also delete associated comments
+            cursor.execute("""
+                DELETE FROM comments
+                WHERE resource_type = 'dashboard' AND resource_id = %s
+            """, (dashboard_id,))
+            conn.commit()
+            
             return True
         except MySQLError as e:
             logger.error(f"Failed to delete dashboard {dashboard_id}: {str(e)}")

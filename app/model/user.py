@@ -252,6 +252,13 @@ class UserModel:
                 raise HTTPException(status_code=404, detail="User not found")
             
             conn.commit()
+            # Also delete from dataset_permissions if exists
+            cursor.execute("""
+                            DELETE FROM dataset_permissions
+                            WHERE entity_type = 'user' AND entity_id = %s
+                    """, (username,))
+            conn.commit()
+
             logger.info(f"Deleted user {username}")
         except MySQLError as e:
             logger.error(f"Failed to delete user {username}: {str(e)}")

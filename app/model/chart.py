@@ -178,6 +178,14 @@ class ChartModel:
 
             if cursor.rowcount == 0:
                 return False
+            
+            # Also delete any shared records for this chart
+            cursor.execute("""
+                DELETE FROM shared
+                WHERE resource_type = 'chart' AND resource_id = %s
+            """, (chart_id,))
+            conn.commit()
+
             logger.info(f"Deleted chart {chart_id}")
             return True
         except MySQLError as e:
