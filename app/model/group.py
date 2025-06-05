@@ -84,19 +84,6 @@ class GroupModel:
             conn = get_mysql_connection()
             cursor = conn.cursor(dictionary=True)
             
-            # Check dependencies
-            # query = """
-            # SELECT 1 FROM (
-            #     SELECT group_id FROM group_members WHERE group_id = %s
-            #     UNION
-            #     SELECT entity_id FROM dataset_permissions WHERE entity_type = 'group' AND entity_id = %s
-            # ) AS dependencies LIMIT 1
-            # """
-            # cursor.execute(query, (group_id, group_id))
-            # if cursor.fetchone():
-            #     logger.warning(f"Cannot delete group id {group_id}: referenced in group_members or dataset_permissions")
-            #     raise HTTPException(status_code=400, detail="Cannot delete group with members or permissions")
-            
             # Delete group
             query = "DELETE FROM `groups` WHERE id = %s"
             cursor.execute(query, (group_id,))
@@ -104,6 +91,12 @@ class GroupModel:
                 logger.warning(f"Group not found for deletion: id {group_id}")
                 raise HTTPException(status_code=404, detail="Group not found")
             conn.commit()
+
+            #Also delete dataset permissions
+            query_permissions = "DELETE FROM dataset_permissions WHERE entity_type = 'group' AND entity_id IN (SELECT name FROM `groups` WHERE id = %s)"
+            cursor.execute(query_permissions, (group_id,))
+            conn.commit()
+
             logger.info(f"Deleted group id {group_id}")
         except MySQLError as e:
             logger.error(f"Failed to delete group id {group_id}: {str(e)}")

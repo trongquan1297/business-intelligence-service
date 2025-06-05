@@ -49,19 +49,34 @@ class DatasetModel:
         Returns a list of dictionaries with id, database, table_name, and schema_name.
         """
         conn = None
-        is_superadmin = RoleModel.check_superadmin(current_user)
-        if not is_superadmin:
-            logger.warning(f"Unauthorized dataset retrieval attempt by user {current_user}")
-            raise HTTPException(status_code=403, detail="Superadmin access required")
+
         try:
             conn = get_mysql_connection()
             cursor = conn.cursor(dictionary=True)
 
-            query = """
-            SELECT id, `database`, table_name, schema_name
-            FROM datasets
-            """
-            cursor.execute(query)
+            is_superadmin = RoleModel.check_superadmin(current_user)
+            if is_superadmin:
+                query = """
+                SELECT id, `database`, table_name, schema_name
+                FROM datasets
+                """
+                cursor.execute(query)
+            else:
+                # Return all datasets that user has access to
+                query = """
+                SELECT id, `database`, table_name, schema_name
+                FROM datasets
+                WHERE id IN (
+                    SELECT dataset_id FROM dataset_permissions
+                    WHERE entity_type = 'user' AND entity_id = %s
+                    OR entity_type = 'group' AND entity_id IN (
+                        SELECT name FROM `groups` as g
+                        JOIN group_members as gm ON g.id = gm.group_id
+                        WHERE gm.username = %s
+                    )
+                )
+                """
+                cursor.execute(query, (current_user,current_user))
             datasets = cursor.fetchall()
             return datasets
         except MySQLError as e:
@@ -136,7 +151,7 @@ class DatasetModel:
             INSERT INTO dataset_permissions (dataset_id, entity_type, entity_id, permission_type)
             VALUES (%s, %s, %s, %s)
             """
-            cursor.execute(query, (dataset_id, entity_type, entity_id, permission_type))
+            cursor.execute(query, (dataset_id, entity_type.value, entity_id, permission_type.value))
             conn.commit()
             permission_id = cursor.lastrowid
             logger.info(f"Created permission id {permission_id} for dataset {dataset_id}, {entity_type} {entity_id}")
