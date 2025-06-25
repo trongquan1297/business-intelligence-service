@@ -56,7 +56,7 @@ class RedshiftMetadataModel:
             query = """
             SELECT table_schema AS schema_name, table_name
             FROM information_schema.tables
-            WHERE table_type = 'BASE TABLE'
+            WHERE table_type IN ('BASE TABLE', 'VIEW', 'MATERIALIZED VIEW')
             AND table_schema NOT IN ('pg_catalog', 'information_schema')
             """
             params = []
