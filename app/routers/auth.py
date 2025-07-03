@@ -54,7 +54,8 @@ async def login(request: LoginRequest, response: Response):
             value=access_token,
             httponly=True,
             secure=True,  # Set to False for local testing without HTTPS
-            samesite="strict",
+            samesite="None",
+            domain=APP_CSRF_DOMAIN,
             max_age=int(access_token_expires.total_seconds()),
             path="/"
         )
@@ -63,7 +64,8 @@ async def login(request: LoginRequest, response: Response):
             value=refresh_token,
             httponly=True,
             secure=True,  # Set to False for local testing without HTTPS
-            samesite="strict",
+            samesite="None",
+            domain=APP_CSRF_DOMAIN,
             max_age=APP_REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60, 
             path="/"
         )
@@ -128,7 +130,8 @@ async def sso_login(request: SSORequest, response: Response):
             value=jwt_token,
             httponly=True,
             secure=True,
-            samesite="strict",
+            samesite="None",
+            domain=APP_CSRF_DOMAIN,
             max_age=int(access_token_expires.total_seconds()),
             path="/"
         )
@@ -137,7 +140,8 @@ async def sso_login(request: SSORequest, response: Response):
             value=refresh_token,
             httponly=True,
             secure=True,
-            samesite="strict",
+            samesite="None",
+            domain=APP_CSRF_DOMAIN,
             max_age=APP_REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60, 
             path="/"
         )
@@ -195,7 +199,7 @@ async def refresh_access_token(
         key="access_token",
         value=access_token,
         httponly=True,
-        secure=True,  # Set to False for local testing without HTTPS
+        secure=True,
         samesite="None",
         domain=APP_CSRF_DOMAIN,
         max_age=int(access_token_expires.total_seconds()),
@@ -205,10 +209,10 @@ async def refresh_access_token(
         key="refresh_token",
         value=new_refresh_token,
         httponly=True,
-        secure=True,  # Set to False for local testing without HTTPS
+        secure=True,
         samesite="None",
         domain=APP_CSRF_DOMAIN,
-        max_age=APP_REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,  # 7 days
+        max_age=APP_REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
         path="/"
     )
     
