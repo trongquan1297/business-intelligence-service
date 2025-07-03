@@ -196,7 +196,8 @@ async def refresh_access_token(
         value=access_token,
         httponly=True,
         secure=True,  # Set to False for local testing without HTTPS
-        samesite="strict",
+        samesite="None",
+        domain=APP_CSRF_DOMAIN,
         max_age=int(access_token_expires.total_seconds()),
         path="/"
     )
@@ -205,7 +206,8 @@ async def refresh_access_token(
         value=new_refresh_token,
         httponly=True,
         secure=True,  # Set to False for local testing without HTTPS
-        samesite="strict",
+        samesite="None",
+        domain=APP_CSRF_DOMAIN,
         max_age=APP_REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,  # 7 days
         path="/"
     )
