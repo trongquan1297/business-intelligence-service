@@ -30,8 +30,12 @@ async def login(request: LoginRequest, response: Response):
     """
     if authenticate_user(request.username, request.password):
         access_token_expires = timedelta(minutes=APP_ACCESS_TOKEN_EXPIRE_MINUTES)
+        # get role
+
+        user_role = await UserModel.get_user_info(request.username)
+
         access_token = create_access_token(
-            data={"sub": request.username}, expires_delta=access_token_expires
+            data={"sub": request.username, "role": user_role['role']}, expires_delta=access_token_expires
         )
         refresh_token = create_refresh_token()
         refresh_token_expires = datetime.now(ZoneInfo("Asia/Bangkok")) + timedelta(days=APP_REFRESH_TOKEN_EXPIRE_DAYS)
@@ -41,7 +45,7 @@ async def login(request: LoginRequest, response: Response):
         response.set_cookie(
             key="csrf_token",
             value=generate_csrf_token(),
-            httponly=False,  # ⚠️ Phải false để JS đọc được
+            httponly=False,
             secure=True,
             samesite="None",
             domain=APP_CSRF_DOMAIN,
@@ -53,7 +57,7 @@ async def login(request: LoginRequest, response: Response):
             key="access_token",
             value=access_token,
             httponly=True,
-            secure=True,  # Set to False for local testing without HTTPS
+            secure=True,
             samesite="None",
             domain=APP_CSRF_DOMAIN,
             max_age=int(access_token_expires.total_seconds()),
@@ -94,6 +98,7 @@ async def sso_login(request: SSORequest, response: Response):
 
         # Check if user exists in the system
         username = check_sso_user_exists(user_info)
+
         avatar = user_info.get('avatar', None)
 
         if not username:
@@ -106,8 +111,12 @@ async def sso_login(request: SSORequest, response: Response):
 
         # Tạo JWT access token và refresh token
         access_token_expires = timedelta(minutes=APP_ACCESS_TOKEN_EXPIRE_MINUTES)
+
+        # Get role
+        user_role = await UserModel.get_user_info(username)
+
         jwt_token = create_access_token(
-            data={"sub": username, "avatar_url": avatar}, expires_delta=access_token_expires
+            data={"sub": username, "avatar_url": avatar, "role": user_role['role']}, expires_delta=access_token_expires
         )
         refresh_token = create_refresh_token()
         refresh_token_expires = datetime.now(ZoneInfo("Asia/Bangkok")) + timedelta(days=APP_REFRESH_TOKEN_EXPIRE_DAYS)
@@ -119,7 +128,7 @@ async def sso_login(request: SSORequest, response: Response):
             value=generate_csrf_token(),
             httponly=False, 
             secure=True,
-            ssamesite="None",
+            samesite="None",
             domain=APP_CSRF_DOMAIN,
             path="/"
         )
@@ -146,8 +155,7 @@ async def sso_login(request: SSORequest, response: Response):
             path="/"
         )
         
-        
-        logger.info(f"Issued tokens for SSO user: {username}")
+    
         return {"message": "SSO login successful"}
     except requests.exceptions.RequestException as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"SSO request failed: {str(e)}")
@@ -174,8 +182,12 @@ async def refresh_access_token(
     user_id = token_data["user_id"]
     
     access_token_expires = timedelta(minutes=APP_ACCESS_TOKEN_EXPIRE_MINUTES)
+
+    # Get role
+    user_role = await UserModel.get_user_info(user_id)
+    
     access_token = create_access_token(
-        data={"sub": user_id},
+        data={"sub": user_id, "role": user_role['role']},
         expires_delta=access_token_expires
     )
     new_refresh_token = create_refresh_token()
@@ -258,8 +270,9 @@ async def logout(
         key="csrf_token",
         path="/",
         httponly=False,
-        secure=True,  # Set to False for local testing without HTTPS
-        samesite="strict"
+        secure=True,
+        samesite="None",
+        domain=APP_CSRF_DOMAIN,
     )
 
     # Clear access and refresh tokens
@@ -267,15 +280,17 @@ async def logout(
         key="access_token",
         path="/",
         httponly=True,
-        secure=True,  # Set to False for local testing without HTTPS
-        samesite="strict"
+        secure=True,
+        samesite="None",
+        domain=APP_CSRF_DOMAIN,
     )
     response.delete_cookie(
         key="refresh_token",
         path="/",
         httponly=True,
-        secure=True,  # Set to False for local testing without HTTPS
-        samesite="strict"
+        secure=True,
+        samesite="None",
+        domain=APP_CSRF_DOMAIN,
     )
     logger.info(f"User logged out: {current_user}")
     return {"message": "Logout successful"}
