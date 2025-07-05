@@ -311,3 +311,46 @@ class UserModel:
                 cursor.close()
                 conn.close()
 
+    @staticmethod
+    async def grant_role(
+        username: str,
+        role_name: str,
+        is_admin: str
+    ) -> None:
+        """
+        Cấp quyền cho người dùng.
+        """
+        conn = None
+        is_superadmin = UserModel.check_superadmin(is_admin)
+        if not is_superadmin:
+            logger.warning(f"Unauthorized role creation attempt by user {is_admin}")
+            raise HTTPException(status_code=403, detail="Superadmin access required")
+        try:
+            conn = get_mysql_connection()
+            cursor = conn.cursor(dictionary=True)
+            
+            # Get role ID
+            cursor.execute("SELECT id FROM roles WHERE role_name = %s", (role_name,))
+            role = cursor.fetchone()
+            if not role:
+                logger.warning(f"Role not found for granting: {role_name}")
+                raise HTTPException(status_code=404, detail="Role not found")
+            
+            role_id = role['id']
+            
+            # Insert into user_roles
+            query = "INSERT INTO user_roles (username, role_id) VALUES (%s, %s)"
+            cursor.execute(query, (username, role_id))
+            conn.commit()
+            
+            logger.info(f"Granted role {role_name} to user {username}")
+        except MySQLError as e:
+            if e.errno == 1062:  # Duplicate entry
+                raise HTTPException(status_code=400, detail="Role already grants to user")
+            logger.error(f"Failed to grant role {role_name} to user {username}: {str(e)}")
+            raise HTTPException(status_code=500, detail="Failed to grant role")
+        finally:
+            if conn and conn.is_connected():
+                cursor.close()
+                conn.close()
+

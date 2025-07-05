@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from app.dependencies import get_current_user
 from app.model.user import UserModel
-from app.schemas.user import UserSearchResponse, UserMeResponse, UserResponse, UserCreate, UserUpdate
+from app.schemas.user import UserSearchResponse, UserMeResponse, UserResponse, UserCreate, UserUpdate, UserGrantRole
 from typing import List
 import logging
 
@@ -80,10 +80,21 @@ async def delete_user(username: str, current_user: str = Depends(get_current_use
     await UserModel.delete_user(username, current_user)
     return None
 
-@router.get("/", response_model=List[UserResponse])
+@router.get("", response_model=List[UserResponse])
 async def get_all_users(current_user: str = Depends(get_current_user)):
     """
     Retrieve all users (superadmin only).
     """
     users = await UserModel.get_all_users(current_user)
     return [UserResponse(**user) for user in users]
+
+@router.post("/grant", status_code=status.HTTP_204_NO_CONTENT)
+async def grant_role(
+    user: UserGrantRole,
+    current_user: str = Depends(get_current_user)
+):
+    """
+    Grant a role to a user (superadmin only).
+    """
+    await UserModel.grant_role(user.username, user.role, current_user)
+    return None

@@ -40,3 +40,7 @@ class UserResponse(BaseModel):
     email: Optional[str]
     active: bool
     avatar_url: Optional[str]
+
+class UserGrantRole(BaseModel):
+    username: str
+    role: str
