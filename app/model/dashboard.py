@@ -7,6 +7,11 @@ import json
 import logging
 
 logger = logging.getLogger(__name__)
+logging.getLogger('boto3').setLevel(logging.CRITICAL)
+logging.getLogger('botocore').setLevel(logging.CRITICAL)
+logging.getLogger('nose').setLevel(logging.CRITICAL)
+logging.getLogger('s3transfer').setLevel(logging.CRITICAL)
+logging.getLogger('urllib3').setLevel(logging.CRITICAL)
 
 class DashboardModel:
     @staticmethod
@@ -247,6 +252,37 @@ class DashboardModel:
                 if conn:
                     cursor.close()
                     conn.close()
+
+    # get all chart in a dashboard
+    def get_all_charts(dashboard_id: int) -> List[Dict]:
+        """
+        Retrieve all charts in a dashboard by ID.
+        Returns a list of dictionaries with chart id.
+        """
+        conn = None
+        try:
+            conn = get_mysql_connection()
+            cursor = conn.cursor(dictionary=True)
+
+            query = """
+            SELECT id, name, type, options, created_at, updated_at
+            FROM charts
+            WHERE dashboard_id = %s
+            """
+            cursor.execute(query, (dashboard_id,))
+            charts = cursor.fetchall()
+
+            for chart in charts:
+                chart["options"] = json.loads(chart["options"]) if chart["options"] else {}
+
+            return charts
+        except MySQLError as e:
+            logger.error(f"Failed to fetch charts for dashboard {dashboard_id}: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to fetch charts: {str(e)}")
+        finally:
+            if conn:
+                cursor.close()
+                conn.close()
     
     @staticmethod
     def share_dashboard(dashboard_id: int, shared_with: str, shared_by: str) -> bool:
@@ -290,6 +326,19 @@ class DashboardModel:
             VALUES (%s, %s, %s, %s)
             """
             cursor.execute(query, ('dashboard', dashboard_id, shared_with, shared_by))
+            conn.commit()
+
+            # Share all charts in the dashboard
+            cursor.execute("""
+                SELECT id FROM charts
+                WHERE dashboard_id = %s
+            """, (dashboard_id,))
+            charts = cursor.fetchall()
+            for chart in charts:
+                cursor.execute("""
+                    INSERT INTO shared (resource_type, resource_id, shared_with, shared_by)
+                    VALUES (%s, %s, %s, %s)
+                """, ('chart', chart[0], shared_with, shared_by))
             conn.commit()
 
             logger.info(f"Shared dashboard {dashboard_id} with {shared_with} by {shared_by}")
