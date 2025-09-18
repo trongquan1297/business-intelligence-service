@@ -2,16 +2,6 @@
 from config import  MYSQL_CONFIG
 import mysql.connector
 
-
-# def get_clickhouse_client():
-#     return Client(
-#         host=CLICKHOUSE_CONFIG['host'],
-#         port=CLICKHOUSE_CONFIG['port'],
-#         user=CLICKHOUSE_CONFIG['user'],
-#         password=CLICKHOUSE_CONFIG['password'],
-#         database=CLICKHOUSE_CONFIG['database']
-#     )
-
 def get_mysql_connection():
     return mysql.connector.connect(
         host=MYSQL_CONFIG['host'],
